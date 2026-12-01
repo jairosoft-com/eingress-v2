@@ -1,10 +1,7 @@
 import {
   BarChart3,
-  ChevronDown,
-  CircleHelp,
   Eye,
   Fingerprint,
-  Globe2,
   IdCard,
   LockKeyhole,
   RadioTower,
@@ -16,6 +13,8 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import authShieldIcon from '../assets/icons/auth-shield.png';
 import eingressIcon from '../assets/icons/eingress-icon.png';
+import { AuthLanguageMenu } from '../auth/AuthLanguageMenu';
+import { AuthHelpButton } from '../auth/AuthHelpButton';
 import { useAuth } from '../auth/useAuth';
 import { API_BASE_URL } from '../lib/api';
 
@@ -164,15 +163,8 @@ export function LoginPage() {
           </div>
 
           <div className="auth-actions">
-            <button className="language-button" type="button">
-              <Globe2 size={18} />
-              English
-              <ChevronDown size={16} />
-            </button>
-            <a className="help-link" href="/login">
-              <CircleHelp size={18} />
-              Need help?
-            </a>
+            <AuthLanguageMenu />
+            <AuthHelpButton />
           </div>
         </header>
 
