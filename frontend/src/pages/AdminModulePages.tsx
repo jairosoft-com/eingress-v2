@@ -1824,7 +1824,8 @@ export function UserManagementPage() {
           !normalizedSearch ||
           user.full_name.toLowerCase().includes(normalizedSearch) ||
           user.employee_id.toLowerCase().includes(normalizedSearch) ||
-          (user.role || '').toLowerCase().includes(normalizedSearch);
+          (user.role || '').toLowerCase().includes(normalizedSearch) ||
+          (user.department || '').toLowerCase().includes(normalizedSearch);
         const matchesDepartment =
           departmentFilter === 'All Roles' || user.role === departmentFilter;
         const matchesStatus =
@@ -2024,7 +2025,7 @@ export function UserManagementPage() {
             <Search size={19} aria-hidden="true" />
             <input
               onChange={(event) => setUserSearch(event.target.value)}
-              placeholder="Search by name, ID, role..."
+              placeholder="Search by name, ID, role, department..."
               type="search"
               value={userSearch}
             />
@@ -2061,11 +2062,12 @@ export function UserManagementPage() {
         </div>
 
         <div className="user-table-wrap">
-          <table className="managed-table user-management-table">
+          <table className="managed-table user-management-table user-list-table">
             <thead>
               <tr>
                 <th>User</th>
                 <th>Role</th>
+                <th>Department</th>
                 <th>Biometric Status</th>
                 <th>Access Status</th>
                 <th>RFID</th>
@@ -2075,19 +2077,19 @@ export function UserManagementPage() {
             <tbody>
               {isLoadingUsers ? (
                 <tr>
-                  <td className="module-table-message" colSpan={6}>
+                  <td className="module-table-message" colSpan={7}>
                     Loading users...
                   </td>
                 </tr>
               ) : usersErrorMessage ? (
                 <tr>
-                  <td className="module-table-message error" colSpan={6}>
+                  <td className="module-table-message error" colSpan={7}>
                     {usersErrorMessage}
                   </td>
                 </tr>
               ) : visibleUsers.length === 0 ? (
                 <tr>
-                  <td className="module-table-message" colSpan={6}>
+                  <td className="module-table-message" colSpan={7}>
                     No users found.
                   </td>
                 </tr>
@@ -2128,6 +2130,7 @@ export function UserManagementPage() {
                         </span>
                       </td>
                       <td>{user.role}</td>
+                      <td>{user.department}</td>
                       <td>
                         <span className={`user-status-pill ${user.biometricTone}`}>
                           {attendanceStatusIcon(user.biometricStatus)}
