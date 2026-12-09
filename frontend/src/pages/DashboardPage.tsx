@@ -7,7 +7,7 @@ import {
   Smartphone,
   TrendingDown,
   TrendingUp,
-  UsersRound,
+  UserCheck,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -381,8 +381,8 @@ export function DashboardPage() {
     {
       label: 'ACTIVE USERS',
       value: '1,248',
-      Icon: UsersRound,
-      tone: 'red',
+      Icon: UserCheck,
+      tone: 'green',
     },
     {
       label: "Today's Attendance",
