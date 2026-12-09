@@ -4992,6 +4992,13 @@ function sortRoles(roles: Role[]) {
   );
 }
 
+function normalizeSettingsForCompare(value: SystemSettings): SystemSettings {
+  return {
+    ...value,
+    auto_deactivation_applicable_roles: [...value.auto_deactivation_applicable_roles].sort(),
+  };
+}
+
 export function SettingsPage() {
   const { session, updateAdminName } = useAuth();
   const [activeTab, setActiveTab] = useState<'general' | 'security' | 'organization'>('general');
@@ -5002,6 +5009,7 @@ export function SettingsPage() {
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -5120,6 +5128,7 @@ export function SettingsPage() {
           return;
         }
 
+        setMessageTone('error');
         setMessage('Unable to load all settings. Please try again.');
       });
 
@@ -5268,6 +5277,7 @@ export function SettingsPage() {
   }, [session?.accessToken, refreshOrganizationUsersAndRoles]);
 
   const updateSetting = <K extends keyof SystemSettings>(key: K, value: SystemSettings[K]) => {
+    setMessage('');
     setSettings((current) => ({ ...current, [key]: value }));
   };
 
@@ -5315,6 +5325,7 @@ export function SettingsPage() {
   };
 
   const toggleApplicableRole = (role: string, checked: boolean) => {
+    setMessage('');
     setSettings((current) => ({
       ...current,
       auto_deactivation_applicable_roles: checked
@@ -5323,12 +5334,15 @@ export function SettingsPage() {
     }));
   };
 
-  const isDirty = JSON.stringify(settings) !== JSON.stringify(lastSavedSettings);
+  const isDirty =
+    JSON.stringify(normalizeSettingsForCompare(settings)) !==
+    JSON.stringify(normalizeSettingsForCompare(lastSavedSettings));
 
   async function saveSettings() {
     if (!session?.accessToken) return;
 
     if (settings.idle_timeout_warning_minutes >= settings.session_timeout_minutes) {
+      setMessageTone('error');
       setMessage('Idle Timeout Warning must be less than Session Timeout.');
       return;
     }
@@ -5385,12 +5399,14 @@ export function SettingsPage() {
       setLastSavedSettings(merged);
       setDateTimeSettings(merged);
       setSecuritySettings(merged);
+      setMessageTone('success');
       setMessage(
         lifecycleRun?.ran && lifecycleRun.deactivatedCount > 0
           ? `Settings saved successfully. Account lifecycle policy applied: ${lifecycleRun.deactivatedCount} account(s) deactivated.`
           : 'Settings saved successfully.',
       );
     } catch (error) {
+      setMessageTone('error');
       setMessage(error instanceof Error ? error.message : 'Unable to save settings.');
     } finally {
       setIsSaving(false);
@@ -6908,19 +6924,32 @@ export function SettingsPage() {
         </div>
       )}
 
-      {activeTab === 'security' ? (
-        <div className="settings-save-row">
-          <span>{message || (isDirty && !isSaving ? 'You have unsaved changes.' : '')}</span>
-          <button
-            className="save-settings-button"
-            disabled={isSaving || !isDirty}
-            onClick={() => void saveSettings()}
-            type="button"
-          >
-            {isSaving ? 'Saving…' : 'Save Changes'}
-          </button>
-        </div>
-      ) : null}
+      {activeTab === 'security'
+        ? (() => {
+            const showUnsavedWarning = !message && isDirty && !isSaving;
+            const statusTone = message ? messageTone : showUnsavedWarning ? 'warning' : '';
+
+            return (
+              <div className="settings-save-row">
+                <span
+                  className={`settings-save-status${statusTone ? ` ${statusTone}` : ''}`}
+                  role={statusTone === 'error' ? 'alert' : 'status'}
+                >
+                  {showUnsavedWarning ? <AlertTriangle size={15} aria-hidden="true" /> : null}
+                  {message || (showUnsavedWarning ? 'You have unsaved changes.' : '')}
+                </span>
+                <button
+                  className="save-settings-button"
+                  disabled={isSaving || !isDirty}
+                  onClick={() => void saveSettings()}
+                  type="button"
+                >
+                  {isSaving ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            );
+          })()
+        : null}
 
       {isVerifyRfidOpen ? (
         <div className="rfid-scan-backdrop" role="presentation">

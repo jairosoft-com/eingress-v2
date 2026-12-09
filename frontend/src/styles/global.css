@@ -4957,9 +4957,27 @@ td small {
   justify-content: space-between;
   gap: 18px;
   margin: 18px auto 0;
-  color: #169b5a;
   font-size: 0.82rem;
   font-weight: 800;
+}
+
+.settings-save-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+.settings-save-status.warning {
+  color: #b45309;
+}
+
+.settings-save-status.success {
+  color: #169b5a;
+}
+
+.settings-save-status.error {
+  color: #dc2626;
 }
 
 .change-password-link {
@@ -6366,6 +6384,20 @@ td small {
   font-size: 0.8rem;
   color: #64748b;
   font-weight: 400;
+}
+
+.auth-help-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #e5e9f1;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #071435;
+  box-shadow: 0 24px 60px rgb(7 20 53 / 22%);
+  overflow: hidden;
+}
 
   .auth-help-dialog {
     width: min(560px, calc(100vw - 32px));
