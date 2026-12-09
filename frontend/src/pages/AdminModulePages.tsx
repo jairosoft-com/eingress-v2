@@ -6521,7 +6521,9 @@ export function SettingsPage() {
                                 </button>
                                 <button
                                   aria-label={
-                                    dept.is_active ? 'Deactivate department' : 'Activate department'
+                                    dept.is_active
+                                      ? `Deactivate ${dept.name}`
+                                      : `Activate ${dept.name}`
                                   }
                                   className={dept.is_active ? 'deactivate' : 'activate'}
                                   data-tooltip={dept.is_active ? 'Deactivate' : 'Activate'}
@@ -6740,7 +6742,9 @@ export function SettingsPage() {
                                   </button>
                                   <button
                                     aria-label={
-                                      role.is_active ? 'Deactivate role' : 'Activate role'
+                                      role.is_active
+                                        ? `Deactivate ${role.name}`
+                                        : `Activate ${role.name}`
                                     }
                                     className={role.is_active ? 'deactivate' : 'activate'}
                                     data-tooltip={role.is_active ? 'Deactivate' : 'Activate'}
