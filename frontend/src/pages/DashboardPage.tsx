@@ -188,6 +188,8 @@ const RED_EVENTS = new Set(['user deleted', 'deleted user']);
 const AMBER_EVENTS = new Set([
   'user disabled',
   'disabled user',
+  'user deactivated',
+  'deactivated user',
   'user auto-deactivated',
   'auto-deactivated user',
   'rfid access expired',
