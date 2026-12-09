@@ -1,6 +1,6 @@
 import {
+  CalendarCheck,
   CalendarDays,
-  Fingerprint,
   MonitorSmartphone,
   ShieldCheck,
   ShieldAlert,
@@ -388,7 +388,7 @@ export function DashboardPage() {
       label: "Today's Attendance",
       value: '—',
       description: isToday ? 'Unique users scanned today' : 'Unique users scanned',
-      Icon: Fingerprint,
+      Icon: CalendarCheck,
       tone: 'blue',
     },
     {
