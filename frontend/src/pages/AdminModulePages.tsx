@@ -4993,7 +4993,7 @@ function sortRoles(roles: Role[]) {
 }
 
 export function SettingsPage() {
-  const { session, updateAdminName } = useAuth();
+  const { session, updateAdminName, extendSession } = useAuth();
   const [activeTab, setActiveTab] = useState<'general' | 'security' | 'organization'>('general');
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [lastSavedSettings, setLastSavedSettings] =
@@ -5385,6 +5385,7 @@ export function SettingsPage() {
       setLastSavedSettings(merged);
       setDateTimeSettings(merged);
       setSecuritySettings(merged);
+      extendSession();
       setMessage(
         lifecycleRun?.ran && lifecycleRun.deactivatedCount > 0
           ? `Settings saved successfully. Account lifecycle policy applied: ${lifecycleRun.deactivatedCount} account(s) deactivated.`
