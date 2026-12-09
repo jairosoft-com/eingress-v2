@@ -2247,6 +2247,45 @@ td small {
   width: 132px;
 }
 
+.user-management-table.user-list-table {
+  min-width: 1080px;
+}
+
+.user-management-table.user-list-table th:nth-child(1),
+.user-management-table.user-list-table td:nth-child(1) {
+  width: 220px;
+}
+
+.user-management-table.user-list-table th:nth-child(2),
+.user-management-table.user-list-table td:nth-child(2) {
+  width: 135px;
+}
+
+.user-management-table.user-list-table th:nth-child(3),
+.user-management-table.user-list-table td:nth-child(3) {
+  width: 165px;
+}
+
+.user-management-table.user-list-table th:nth-child(4),
+.user-management-table.user-list-table td:nth-child(4) {
+  width: 165px;
+}
+
+.user-management-table.user-list-table th:nth-child(5),
+.user-management-table.user-list-table td:nth-child(5) {
+  width: 145px;
+}
+
+.user-management-table.user-list-table th:nth-child(6),
+.user-management-table.user-list-table td:nth-child(6) {
+  width: 145px;
+}
+
+.user-management-table.user-list-table th:nth-child(7),
+.user-management-table.user-list-table td:nth-child(7) {
+  width: 132px;
+}
+
 .module-table.enrollment-requests-table {
   width: 100%;
   min-width: 1040px;
