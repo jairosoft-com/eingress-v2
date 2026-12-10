@@ -1824,7 +1824,8 @@ export function UserManagementPage() {
           !normalizedSearch ||
           user.full_name.toLowerCase().includes(normalizedSearch) ||
           user.employee_id.toLowerCase().includes(normalizedSearch) ||
-          (user.role || '').toLowerCase().includes(normalizedSearch);
+          (user.role || '').toLowerCase().includes(normalizedSearch) ||
+          (user.department || '').toLowerCase().includes(normalizedSearch);
         const matchesDepartment =
           departmentFilter === 'All Roles' || user.role === departmentFilter;
         const matchesStatus =
@@ -2024,7 +2025,7 @@ export function UserManagementPage() {
             <Search size={19} aria-hidden="true" />
             <input
               onChange={(event) => setUserSearch(event.target.value)}
-              placeholder="Search by name, ID, role..."
+              placeholder="Search by name, ID, role, department..."
               type="search"
               value={userSearch}
             />
@@ -2061,11 +2062,12 @@ export function UserManagementPage() {
         </div>
 
         <div className="user-table-wrap">
-          <table className="managed-table user-management-table">
+          <table className="managed-table user-management-table user-list-table">
             <thead>
               <tr>
                 <th>User</th>
                 <th>Role</th>
+                <th>Department</th>
                 <th>Biometric Status</th>
                 <th>Access Status</th>
                 <th>RFID</th>
@@ -2075,19 +2077,19 @@ export function UserManagementPage() {
             <tbody>
               {isLoadingUsers ? (
                 <tr>
-                  <td className="module-table-message" colSpan={6}>
+                  <td className="module-table-message" colSpan={7}>
                     Loading users...
                   </td>
                 </tr>
               ) : usersErrorMessage ? (
                 <tr>
-                  <td className="module-table-message error" colSpan={6}>
+                  <td className="module-table-message error" colSpan={7}>
                     {usersErrorMessage}
                   </td>
                 </tr>
               ) : visibleUsers.length === 0 ? (
                 <tr>
-                  <td className="module-table-message" colSpan={6}>
+                  <td className="module-table-message" colSpan={7}>
                     No users found.
                   </td>
                 </tr>
@@ -2128,6 +2130,7 @@ export function UserManagementPage() {
                         </span>
                       </td>
                       <td>{user.role}</td>
+                      <td>{user.department}</td>
                       <td>
                         <span className={`user-status-pill ${user.biometricTone}`}>
                           {attendanceStatusIcon(user.biometricStatus)}
@@ -4992,6 +4995,13 @@ function sortRoles(roles: Role[]) {
   );
 }
 
+function normalizeSettingsForCompare(value: SystemSettings): SystemSettings {
+  return {
+    ...value,
+    auto_deactivation_applicable_roles: [...value.auto_deactivation_applicable_roles].sort(),
+  };
+}
+
 export function SettingsPage() {
   const { session, updateAdminName, extendSession } = useAuth();
   const [activeTab, setActiveTab] = useState<'general' | 'security' | 'organization'>('general');
@@ -5002,6 +5012,7 @@ export function SettingsPage() {
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
+  const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const [isEditingProfile, setIsEditingProfile] = useState(false);
   const [editedName, setEditedName] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -5120,6 +5131,7 @@ export function SettingsPage() {
           return;
         }
 
+        setMessageTone('error');
         setMessage('Unable to load all settings. Please try again.');
       });
 
@@ -5268,6 +5280,7 @@ export function SettingsPage() {
   }, [session?.accessToken, refreshOrganizationUsersAndRoles]);
 
   const updateSetting = <K extends keyof SystemSettings>(key: K, value: SystemSettings[K]) => {
+    setMessage('');
     setSettings((current) => ({ ...current, [key]: value }));
   };
 
@@ -5315,6 +5328,7 @@ export function SettingsPage() {
   };
 
   const toggleApplicableRole = (role: string, checked: boolean) => {
+    setMessage('');
     setSettings((current) => ({
       ...current,
       auto_deactivation_applicable_roles: checked
@@ -5323,12 +5337,15 @@ export function SettingsPage() {
     }));
   };
 
-  const isDirty = JSON.stringify(settings) !== JSON.stringify(lastSavedSettings);
+  const isDirty =
+    JSON.stringify(normalizeSettingsForCompare(settings)) !==
+    JSON.stringify(normalizeSettingsForCompare(lastSavedSettings));
 
   async function saveSettings() {
     if (!session?.accessToken) return;
 
     if (settings.idle_timeout_warning_minutes >= settings.session_timeout_minutes) {
+      setMessageTone('error');
       setMessage('Idle Timeout Warning must be less than Session Timeout.');
       return;
     }
@@ -5385,13 +5402,14 @@ export function SettingsPage() {
       setLastSavedSettings(merged);
       setDateTimeSettings(merged);
       setSecuritySettings(merged);
-      extendSession();
+      setMessageTone('success');
       setMessage(
         lifecycleRun?.ran && lifecycleRun.deactivatedCount > 0
           ? `Settings saved successfully. Account lifecycle policy applied: ${lifecycleRun.deactivatedCount} account(s) deactivated.`
           : 'Settings saved successfully.',
       );
     } catch (error) {
+      setMessageTone('error');
       setMessage(error instanceof Error ? error.message : 'Unable to save settings.');
     } finally {
       setIsSaving(false);
@@ -6522,7 +6540,9 @@ export function SettingsPage() {
                                 </button>
                                 <button
                                   aria-label={
-                                    dept.is_active ? 'Deactivate department' : 'Activate department'
+                                    dept.is_active
+                                      ? `Deactivate ${dept.name}`
+                                      : `Activate ${dept.name}`
                                   }
                                   className={dept.is_active ? 'deactivate' : 'activate'}
                                   data-tooltip={dept.is_active ? 'Deactivate' : 'Activate'}
@@ -6741,7 +6761,9 @@ export function SettingsPage() {
                                   </button>
                                   <button
                                     aria-label={
-                                      role.is_active ? 'Deactivate role' : 'Activate role'
+                                      role.is_active
+                                        ? `Deactivate ${role.name}`
+                                        : `Activate ${role.name}`
                                     }
                                     className={role.is_active ? 'deactivate' : 'activate'}
                                     data-tooltip={role.is_active ? 'Deactivate' : 'Activate'}
@@ -6905,19 +6927,32 @@ export function SettingsPage() {
         </div>
       )}
 
-      {activeTab === 'security' ? (
-        <div className="settings-save-row">
-          <span>{message || (isDirty && !isSaving ? 'You have unsaved changes.' : '')}</span>
-          <button
-            className="save-settings-button"
-            disabled={isSaving || !isDirty}
-            onClick={() => void saveSettings()}
-            type="button"
-          >
-            {isSaving ? 'Saving…' : 'Save Changes'}
-          </button>
-        </div>
-      ) : null}
+      {activeTab === 'security'
+        ? (() => {
+            const showUnsavedWarning = !message && isDirty && !isSaving;
+            const statusTone = message ? messageTone : showUnsavedWarning ? 'warning' : '';
+
+            return (
+              <div className="settings-save-row">
+                <span
+                  className={`settings-save-status${statusTone ? ` ${statusTone}` : ''}`}
+                  role={statusTone === 'error' ? 'alert' : 'status'}
+                >
+                  {showUnsavedWarning ? <AlertTriangle size={15} aria-hidden="true" /> : null}
+                  {message || (showUnsavedWarning ? 'You have unsaved changes.' : '')}
+                </span>
+                <button
+                  className="save-settings-button"
+                  disabled={isSaving || !isDirty}
+                  onClick={() => void saveSettings()}
+                  type="button"
+                >
+                  {isSaving ? 'Saving…' : 'Save Changes'}
+                </button>
+              </div>
+            );
+          })()
+        : null}
 
       {isVerifyRfidOpen ? (
         <div className="rfid-scan-backdrop" role="presentation">
