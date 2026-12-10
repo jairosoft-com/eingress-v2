@@ -2,18 +2,28 @@ import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 're
 
 import {
   AuthSession,
+  SESSION_STORAGE_KEY,
   clearStoredSession,
   createStoredSession,
   getStoredSession,
+  isSessionValid,
+  parseStoredSession,
   refreshStoredSession,
   updateStoredSessionAdminName,
 } from './session';
 import { AuthContext, AuthContextValue, SignInInput } from './context';
 import { API_BASE_URL } from '../lib/api';
-import { getSecuritySettings, setSecuritySettings } from '../lib/securitySettingsStore';
+import {
+  SECURITY_SETTINGS_STORAGE_KEY,
+  getSecuritySettings,
+  setSecuritySettings,
+  syncSecuritySettingsFromStorage,
+} from '../lib/securitySettingsStore';
 
 const activityEvents = ['click', 'keydown', 'mousemove', 'scroll', 'touchstart'];
 const FORCE_LOGOUT_STORAGE_KEY = 'eingress.auth.force-logout';
+const ACTIVITY_REFRESH_THROTTLE_MS = 30_000;
+const SERVER_REFRESH_INTERVAL_MS = 2 * 60_000;
 const WS_BASE_URL = API_BASE_URL.replace(/^http/, 'ws').replace(/\/api$/, '/ws');
 
 type LoginResponse = {
@@ -58,6 +68,8 @@ function decodeAccessTokenAdminId(accessToken: string): string | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(() => getStoredSession());
   const lastRefreshAt = useRef(0);
+  const lastServerRefreshAt = useRef(0);
+  const refreshInFlightRef = useRef<Promise<AuthSession | null> | null>(null);
   const hasSession = Boolean(session?.accessToken);
 
   const clearSession = useCallback(() => {
@@ -72,17 +84,92 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     window.localStorage.setItem(FORCE_LOGOUT_STORAGE_KEY, `${Date.now()}`);
   }, [clearSession]);
 
+  const refreshServerSession = useCallback(async (force = false): Promise<AuthSession | null> => {
+    const currentSession = getStoredSession();
+
+    if (!currentSession?.accessToken) {
+      return null;
+    }
+
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
+
+    const now = Date.now();
+    if (!force && now - lastServerRefreshAt.current < SERVER_REFRESH_INTERVAL_MS) {
+      return currentSession;
+    }
+
+    const tokenUsed = currentSession.accessToken;
+    const promise = (async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${tokenUsed}`,
+          },
+        });
+
+        const data = (await response.json().catch(() => null)) as Partial<LoginResponse> | null;
+
+        if (!response.ok || !data?.accessToken) {
+          return getStoredSession();
+        }
+
+        if (
+          data.autoLogoutEnabled !== undefined &&
+          data.idleTimeoutWarningMinutes !== undefined &&
+          data.keepMeLoggedIn !== undefined &&
+          data.sessionTimeoutMinutes !== undefined
+        ) {
+          setSecuritySettings({
+            auto_logout_enabled: data.autoLogoutEnabled,
+            idle_timeout_warning_minutes: data.idleTimeoutWarningMinutes,
+            keep_me_logged_in: data.keepMeLoggedIn,
+            session_timeout_minutes: data.sessionTimeoutMinutes,
+          });
+        }
+
+        lastServerRefreshAt.current = Date.now();
+        const updatedSession = refreshStoredSession(Date.now(), {
+          accessToken: data.accessToken,
+          expiresAt: data.expiresAt,
+        });
+        setSession(updatedSession);
+        return updatedSession;
+      } catch {
+        return getStoredSession();
+      } finally {
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = promise;
+    return promise;
+  }, []);
+
   useEffect(() => {
-    const handleStorageLogout = (event: StorageEvent) => {
+    const handleStorageSync = (event: StorageEvent) => {
       if (event.key === FORCE_LOGOUT_STORAGE_KEY) {
         clearSession();
+        return;
+      }
+
+      if (event.key === SESSION_STORAGE_KEY) {
+        const nextSession = parseStoredSession(event.newValue);
+        setSession(isSessionValid(nextSession, Date.now()) ? nextSession : null);
+        return;
+      }
+
+      if (event.key === SECURITY_SETTINGS_STORAGE_KEY) {
+        syncSecuritySettingsFromStorage();
       }
     };
 
-    window.addEventListener('storage', handleStorageLogout);
+    window.addEventListener('storage', handleStorageSync);
 
     return () => {
-      window.removeEventListener('storage', handleStorageLogout);
+      window.removeEventListener('storage', handleStorageSync);
     };
   }, [clearSession]);
 
@@ -93,7 +180,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const expireInvalidSession = () => {
       const storedSession = getStoredSession();
-      setSession(storedSession);
+      setSession((current) => {
+        if (!storedSession) {
+          return null;
+        }
+        if (
+          current &&
+          current.accessToken === storedSession.accessToken &&
+          current.expiresAt === storedSession.expiresAt &&
+          current.adminName === storedSession.adminName
+        ) {
+          return current;
+        }
+        return storedSession;
+      });
     };
 
     const currentAdminId = session?.accessToken
@@ -114,6 +214,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const storedSession = getStoredSession();
 
       if (!storedSession) {
+        setSession(null);
         return;
       }
 
@@ -125,14 +226,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       const now = Date.now();
+      const latestActivityAt = Math.max(lastRefreshAt.current, storedSession.lastActivityAt);
 
-      if (now - lastRefreshAt.current < 30_000) {
+      if (now - latestActivityAt < ACTIVITY_REFRESH_THROTTLE_MS) {
         return;
       }
 
       lastRefreshAt.current = now;
-      const refreshedSession = refreshStoredSession();
+      const refreshedSession = refreshStoredSession(now);
       setSession(refreshedSession);
+      void refreshServerSession(false);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        return;
+      }
+
+      expireInvalidSession();
+      recordActivity();
     };
 
     const intervalId = window.setInterval(expireInvalidSession, 10_000);
@@ -140,6 +252,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     activityEvents.forEach((eventName) => {
       window.addEventListener(eventName, recordActivity, { passive: true });
     });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     const originalFetch = window.fetch.bind(window);
 
@@ -155,7 +268,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               : (args[0] as Request).url;
 
         if (requestUrl.startsWith(API_BASE_URL) && !requestUrl.includes('/auth/login')) {
-          handleLogout();
+          const requestInit = args[1];
+          const headers = new Headers(
+            requestInit?.headers ?? (args[0] instanceof Request ? args[0].headers : undefined),
+          );
+          const authHeader = headers.get('Authorization');
+          const sentToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : null;
+          const latestSession = getStoredSession();
+
+          // Only terminate if the 401 wasn't from a stale token already superseded by another tab.
+          if (!sentToken || !latestSession || latestSession.accessToken === sentToken) {
+            handleLogout();
+          } else {
+            setSession(latestSession);
+          }
         }
       }
 
@@ -204,6 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activityEvents.forEach((eventName) => {
         window.removeEventListener(eventName, recordActivity);
       });
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.fetch = originalFetch;
 
       if (reconnectTimeoutId) {
@@ -212,7 +339,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       socket?.close();
     };
-  }, [handleLogout, hasSession, session?.accessToken]);
+  }, [handleLogout, hasSession, refreshServerSession, session?.accessToken]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -268,6 +395,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           expiresAt: data.expiresAt,
         });
 
+        lastServerRefreshAt.current = Date.now();
         setSession(createdSession);
 
         return createdSession;
@@ -278,6 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       extendSession() {
         lastRefreshAt.current = Date.now();
         setSession(refreshStoredSession());
+        void refreshServerSession(true);
       },
       updateAdminName(adminName: string) {
         const updated = updateStoredSessionAdminName(adminName);
@@ -286,7 +415,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [handleLogout, session],
+    [handleLogout, refreshServerSession, session],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -142,6 +142,36 @@ authRouter.get('/login-options', async (req, res, next) => {
   }
 });
 
+async function loadAuthPolicySettings() {
+  const settingsResult = await query(
+    `SELECT session_timeout_minutes, idle_timeout_warning_minutes, auto_logout_enabled, keep_me_logged_in,
+      admin_rfid_enabled, lockout_enabled, max_failed_attempts, lockout_duration_minutes, reset_failed_attempts_after_minutes
+     FROM system_settings
+     ORDER BY id
+     LIMIT 1`,
+  );
+  const settings = settingsResult.rows[0] || {};
+  const sessionTimeoutMinutes = settings.session_timeout_minutes ?? 30;
+  const idleTimeoutWarningMinutes = settings.idle_timeout_warning_minutes ?? 5;
+  const autoLogoutEnabled = settings.auto_logout_enabled ?? true;
+  const keepMeLoggedIn = settings.keep_me_logged_in ?? false;
+  const effectiveSessionMinutes =
+    keepMeLoggedIn || !autoLogoutEnabled ? PERSISTENT_SESSION_MINUTES : sessionTimeoutMinutes;
+
+  return {
+    sessionTimeoutMinutes,
+    idleTimeoutWarningMinutes,
+    autoLogoutEnabled,
+    keepMeLoggedIn,
+    adminRfidEnabled: settings.admin_rfid_enabled ?? true,
+    lockoutEnabled: settings.lockout_enabled ?? false,
+    maxFailedAttempts: settings.max_failed_attempts ?? 5,
+    lockoutDurationMinutes: settings.lockout_duration_minutes ?? 30,
+    resetFailedAttemptsAfterMinutes: settings.reset_failed_attempts_after_minutes ?? 15,
+    effectiveSessionMinutes,
+  };
+}
+
 authRouter.post('/login', async (req, res) => {
   const usernameOrEmail = req.body.usernameOrEmail || req.body.username || req.body.email;
   const { password, rfidCode } = req.body;
@@ -151,24 +181,18 @@ authRouter.post('/login', async (req, res) => {
   }
 
   try {
-    const settingsResult = await query(
-      `SELECT session_timeout_minutes, auto_logout_enabled, keep_me_logged_in, admin_rfid_enabled,
-        lockout_enabled, max_failed_attempts, lockout_duration_minutes, reset_failed_attempts_after_minutes
-       FROM system_settings
-       ORDER BY id
-       LIMIT 1`,
-    );
-    const settings = settingsResult.rows[0] || {};
-    const sessionTimeoutMinutes = settings.session_timeout_minutes ?? 30;
-    const autoLogoutEnabled = settings.auto_logout_enabled ?? true;
-    const keepMeLoggedIn = settings.keep_me_logged_in ?? false;
-    const adminRfidEnabled = settings.admin_rfid_enabled ?? true;
-    const lockoutEnabled = settings.lockout_enabled ?? false;
-    const maxFailedAttempts = settings.max_failed_attempts ?? 5;
-    const lockoutDurationMinutes = settings.lockout_duration_minutes ?? 30;
-    const resetFailedAttemptsAfterMinutes = settings.reset_failed_attempts_after_minutes ?? 15;
-    const effectiveSessionMinutes =
-      keepMeLoggedIn || !autoLogoutEnabled ? PERSISTENT_SESSION_MINUTES : sessionTimeoutMinutes;
+    const {
+      sessionTimeoutMinutes,
+      idleTimeoutWarningMinutes,
+      autoLogoutEnabled,
+      keepMeLoggedIn,
+      adminRfidEnabled,
+      lockoutEnabled,
+      maxFailedAttempts,
+      lockoutDurationMinutes,
+      resetFailedAttemptsAfterMinutes,
+      effectiveSessionMinutes,
+    } = await loadAuthPolicySettings();
 
     if (adminRfidEnabled && !rfidCode) {
       return res.status(400).json({ error: 'usernameOrEmail, password, and rfidCode are required' });
@@ -332,13 +356,55 @@ authRouter.post('/login', async (req, res) => {
       email: admin.email,
       expiresAt: Date.now() + effectiveSessionMinutes * 60 * 1000,
       autoLogoutEnabled,
-      idleTimeoutWarningMinutes: settings.idle_timeout_warning_minutes ?? 5,
+      idleTimeoutWarningMinutes,
       keepMeLoggedIn,
       sessionTimeoutMinutes,
     });
   } catch (error) {
     console.error(error);
     return res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+authRouter.post('/refresh', authMiddleware, async (req, res, next) => {
+  try {
+    const adminResult = await query(
+      `SELECT id, username, email, is_active
+       FROM admins
+       WHERE id = $1
+       LIMIT 1`,
+      [req.user.adminId],
+    );
+
+    if (adminResult.rowCount === 0 || !adminResult.rows[0].is_active) {
+      return res.status(401).json({ error: 'Administrator account is inactive or unavailable.' });
+    }
+
+    const admin = adminResult.rows[0];
+    const {
+      sessionTimeoutMinutes,
+      idleTimeoutWarningMinutes,
+      autoLogoutEnabled,
+      keepMeLoggedIn,
+      effectiveSessionMinutes,
+    } = await loadAuthPolicySettings();
+
+    const token = jwt.sign({ adminId: admin.id, username: admin.username }, JWT_SECRET, {
+      expiresIn: effectiveSessionMinutes * 60,
+    });
+
+    return res.json({
+      accessToken: token,
+      adminName: admin.username,
+      email: admin.email,
+      expiresAt: Date.now() + effectiveSessionMinutes * 60 * 1000,
+      autoLogoutEnabled,
+      idleTimeoutWarningMinutes,
+      keepMeLoggedIn,
+      sessionTimeoutMinutes,
+    });
+  } catch (error) {
+    return next(error);
   }
 });
 

@@ -5003,7 +5003,7 @@ function normalizeSettingsForCompare(value: SystemSettings): SystemSettings {
 }
 
 export function SettingsPage() {
-  const { session, updateAdminName } = useAuth();
+  const { session, updateAdminName, extendSession } = useAuth();
   const [activeTab, setActiveTab] = useState<'general' | 'security' | 'organization'>('general');
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SYSTEM_SETTINGS);
   const [lastSavedSettings, setLastSavedSettings] =
