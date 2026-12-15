@@ -16,10 +16,18 @@ export type CreateSessionInput = {
   expiresAt?: number;
 };
 
-const SESSION_STORAGE_KEY = 'eingress.admin.session';
+export const SESSION_STORAGE_KEY = 'eingress.admin.session';
+
+const PERSISTENT_SESSION_MINUTES = 7 * 24 * 60;
 
 function getSessionTimeoutMs() {
-  return getSecuritySettings().session_timeout_minutes * 60 * 1000;
+  const { auto_logout_enabled, keep_me_logged_in, session_timeout_minutes } = getSecuritySettings();
+  const minutes =
+    keep_me_logged_in || !auto_logout_enabled
+      ? PERSISTENT_SESSION_MINUTES
+      : session_timeout_minutes;
+
+  return minutes * 60 * 1000;
 }
 
 function createAccessToken() {
@@ -30,9 +38,7 @@ function createAccessToken() {
   return `frontend-session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-function readSession(): AuthSession | null {
-  const value = window.localStorage.getItem(SESSION_STORAGE_KEY);
-
+export function parseStoredSession(value: string | null): AuthSession | null {
   if (!value) {
     return null;
   }
@@ -40,9 +46,25 @@ function readSession(): AuthSession | null {
   try {
     return JSON.parse(value) as AuthSession;
   } catch {
+    return null;
+  }
+}
+
+function readSession(): AuthSession | null {
+  const value = window.localStorage.getItem(SESSION_STORAGE_KEY);
+
+  if (!value) {
+    return null;
+  }
+
+  const parsed = parseStoredSession(value);
+
+  if (!parsed) {
     window.localStorage.removeItem(SESSION_STORAGE_KEY);
     return null;
   }
+
+  return parsed;
 }
 
 function writeSession(session: AuthSession) {
@@ -79,17 +101,27 @@ export function createStoredSession(input: CreateSessionInput, now = Date.now())
   return session;
 }
 
-export function refreshStoredSession(now = Date.now()) {
+export function refreshStoredSession(
+  now = Date.now(),
+  updates?: { accessToken?: string; expiresAt?: number },
+) {
   const session = getStoredSession(now);
 
   if (!session) {
     return null;
   }
 
+  const effectiveTimeoutMs = getSessionTimeoutMs();
+  const targetExpiresAt = updates?.expiresAt ?? now + effectiveTimeoutMs;
+
   const refreshedSession: AuthSession = {
     ...session,
-    lastActivityAt: now,
-    expiresAt: now + getSessionTimeoutMs(),
+    accessToken: updates?.accessToken ?? session.accessToken,
+    lastActivityAt: Math.max(session.lastActivityAt, now),
+    expiresAt:
+      session.lastActivityAt > now
+        ? Math.min(session.expiresAt, session.lastActivityAt + effectiveTimeoutMs)
+        : targetExpiresAt,
   };
 
   writeSession(refreshedSession);

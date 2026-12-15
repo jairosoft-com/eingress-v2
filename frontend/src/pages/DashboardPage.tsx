@@ -1,13 +1,13 @@
 import {
+  CalendarCheck,
   CalendarDays,
-  Fingerprint,
   MonitorSmartphone,
   ShieldCheck,
   ShieldAlert,
   Smartphone,
   TrendingDown,
   TrendingUp,
-  UsersRound,
+  UserCheck,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -188,6 +188,8 @@ const RED_EVENTS = new Set(['user deleted', 'deleted user']);
 const AMBER_EVENTS = new Set([
   'user disabled',
   'disabled user',
+  'user deactivated',
+  'deactivated user',
   'user auto-deactivated',
   'auto-deactivated user',
   'rfid access expired',
@@ -381,14 +383,14 @@ export function DashboardPage() {
     {
       label: 'ACTIVE USERS',
       value: '1,248',
-      Icon: UsersRound,
-      tone: 'red',
+      Icon: UserCheck,
+      tone: 'green',
     },
     {
       label: "Today's Attendance",
       value: '—',
       description: isToday ? 'Unique users scanned today' : 'Unique users scanned',
-      Icon: Fingerprint,
+      Icon: CalendarCheck,
       tone: 'blue',
     },
     {

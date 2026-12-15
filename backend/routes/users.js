@@ -571,7 +571,7 @@ usersRouter.patch('/:id/status', async (req, res) => {
     }
 
     const user = result.rows[0];
-    const action = isActive ? 'Activated User' : 'Disabled User';
+    const action = isActive ? 'Activated User' : 'Deactivated User';
     await query(
       `INSERT INTO audit_logs (admin_id, action, module, details, ip_address)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -580,7 +580,7 @@ usersRouter.patch('/:id/status', async (req, res) => {
     broadcastActivityEvent({
       user: user.full_name,
       employeeId: user.employee_id,
-      event: isActive ? 'User Activated' : 'User Disabled',
+      event: isActive ? 'User Activated' : 'Deactivated User',
       area: 'User Management',
       device: 'Admin Portal',
       status: isActive ? 'Success' : 'Failed',

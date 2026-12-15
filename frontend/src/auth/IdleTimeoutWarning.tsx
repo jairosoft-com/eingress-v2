@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useSecuritySettings } from '../lib/securitySettingsStore';
+import { getStoredSession } from './session';
 import { useAuth } from './useAuth';
 
 function formatCountdown(ms: number) {
@@ -23,16 +24,30 @@ export function IdleTimeoutWarning() {
       return;
     }
 
-    const intervalId = window.setInterval(() => {
-      if (session.expiresAt - Date.now() <= 0) {
+    const tick = () => {
+      const latestSession = getStoredSession();
+
+      if (!latestSession) {
         signOut();
         return;
       }
 
       setNow(Date.now());
-    }, 1000);
+    };
 
-    return () => window.clearInterval(intervalId);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        tick();
+      }
+    };
+
+    const intervalId = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
   }, [isIdleTimeoutActive, session, signOut]);
 
   if (!session || !isIdleTimeoutActive) {

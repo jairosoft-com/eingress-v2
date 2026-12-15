@@ -14,7 +14,7 @@ export const DEFAULT_SECURITY_SETTINGS: SecuritySettings = {
   session_timeout_minutes: 30,
 };
 
-const SECURITY_SETTINGS_STORAGE_KEY = 'eingress.security-settings';
+export const SECURITY_SETTINGS_STORAGE_KEY = 'eingress.security-settings';
 
 function readPersistedSecuritySettings(): SecuritySettings {
   try {
@@ -42,6 +42,17 @@ export function getSecuritySettings(): SecuritySettings {
 export function setSecuritySettings(next: Partial<SecuritySettings>) {
   currentSettings = { ...currentSettings, ...next };
   window.localStorage.setItem(SECURITY_SETTINGS_STORAGE_KEY, JSON.stringify(currentSettings));
+  listeners.forEach((listener) => listener());
+}
+
+export function syncSecuritySettingsFromStorage() {
+  const next = readPersistedSecuritySettings();
+
+  if (JSON.stringify(next) === JSON.stringify(currentSettings)) {
+    return;
+  }
+
+  currentSettings = next;
   listeners.forEach((listener) => listener());
 }
 
